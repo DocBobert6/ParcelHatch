@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Supply-chain guard (spec §5.3): the Shevery native API comes from a raw
+  GitHub Maven repo, so its four 14.7.0 artifacts (api + provider and their
+  aidl/shared transitives) are pinned by SHA-256. A changed artifact on that
+  repo fails the build instead of shipping. Checksums recorded 2026-12-30
+  from the published artifacts. All other groups resolve from google() /
+  mavenCentral() / the plugin portal and are trusted by regex; the regex
+  deliberately excludes com.hamondev.* so Shevery artifacts can never ride
+  the trust rule.
+-->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!com\.hamondev\.).*" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.hamondev.shevery.api" name="api" version="14.7.0">
+         <artifact name="api-14.7.0.aar">
+            <sha256 value="eb5cca026c616ac9b298d9b52d1afa2ebc249f3561c91aab41a1625bf17de621" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="api-14.7.0.module">
+            <sha256 value="5fc30dc25263378cbb97c81cdea2b2f2344edb3c77ce148922d1394f903031b2" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="api-14.7.0.pom">
+            <sha256 value="dc750225cbd094b7b8952ecc9bbed3566ced8836d64d48cb192339f9b80b17f4" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+      </component>
+      <component group="com.hamondev.shevery.api" name="provider" version="14.7.0">
+         <artifact name="provider-14.7.0.aar">
+            <sha256 value="a9cd31b4784e1191192c418882df973f4e7e1109835462da58240ee12b006a77" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="provider-14.7.0.module">
+            <sha256 value="d71e80bf62f720ffbd70163b36d52a04faf8ac93fbd81a27658ae72bfe14f18e" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="provider-14.7.0.pom">
+            <sha256 value="75495a485b132777a50205454ae0231a8c6f62ce34b20fc3f1ec458a3bfa17ee" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+      </component>
+      <component group="com.hamondev.shevery.api" name="aidl" version="14.7.0">
+         <artifact name="aidl-14.7.0.aar">
+            <sha256 value="4fc4d02d24d48bfd8b79f3083b55dcbf2c769c998015319946e7fdf9d30976ae" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="aidl-14.7.0.module">
+            <sha256 value="5efe98012beadeef8b646f26ac2201b3ee57e9c39718885227009db48434f2bc" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="aidl-14.7.0.pom">
+            <sha256 value="cdcab7bda51fb40746c5c1a605ad868735016c2eb7b65313d7be7042a726ccf3" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+      </component>
+      <component group="com.hamondev.shevery.api" name="shared" version="14.7.0">
+         <artifact name="shared-14.7.0.aar">
+            <sha256 value="055ab71330cda77af858f5e42dc18656209f0385edc698c2446598da4ffb8f54" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="shared-14.7.0.module">
+            <sha256 value="6477d350964d93eb828584754c1864824a2dd6613008537e66ce33e75de8b1b8" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+         <artifact name="shared-14.7.0.pom">
+            <sha256 value="f3621629c42a558813f019dbcf0be26351b6e344a4343d7fabe6095fd816fc57" origin="Recorded from raw GitHub Maven repo 2026-12-30"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

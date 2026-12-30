@@ -1,0 +1,98 @@
+name: Build ParcelHatch
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.4"
+
+      - name: Verify no INTERNET permission
+        run: |
+          if grep -q "android.permission.INTERNET" app/src/main/AndroidManifest.xml; then
+            echo "ERROR: INTERNET permission is forbidden in ParcelHatch."
+            exit 1
+          fi
+          echo "OK: no INTERNET permission in AndroidManifest.xml"
+
+      - name: Verify Shevery artifact checksums (supply-chain guard)
+        run: |
+          # Belt and braces with gradle/verification-metadata.xml: the
+          # Shevery API comes from a raw GitHub Maven repo (spec §5.3).
+          base="https://raw.githubusercontent.com/HmnDev-Tech/Shevery-API/maven/com/hamondev/shevery/api"
+          check() {
+            curl -fsSL "$base/$1/14.7.0/$1-14.7.0.$2" -o "/tmp/$1-14.7.0.$2"
+            echo "$3  /tmp/$1-14.7.0.$2" | sha256sum -c -
+          }
+          check api aar eb5cca026c616ac9b298d9b52d1afa2ebc249f3561c91aab41a1625bf17de621
+          check provider aar a9cd31b4784e1191192c418882df973f4e7e1109835462da58240ee12b006a77
+          check aidl aar 4fc4d02d24d48bfd8b79f3083b55dcbf2c769c998015319946e7fdf9d30976ae
+          check shared aar 055ab71330cda77af858f5e42dc18656209f0385edc698c2446598da4ffb8f54
+
+      - name: Run unit tests (incl. Robolectric startup + manifest gates)
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/parcelhatch-release.jks"
+          ls -l "$RUNNER_TEMP/parcelhatch-release.jks"
+
+      - name: Assemble release APK (permanent signing key)
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/parcelhatch-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Run DEX register guard (<= 255 registers)
+        run: python3 scripts/check_dex_registers.py app/build/outputs/apk/release app/build/outputs/mapping/release/mapping.txt
+
+      - name: Prepare APK name
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/ParcelHatch-0.1.0.apk
+          ls -lh dist
+          sha256sum dist/ParcelHatch-0.1.0.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: parcelhatch-0.1.0-apk
+          path: dist/ParcelHatch-0.1.0.apk
+
+      - name: Publish GitHub release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ParcelHatch-0.1.0.apk
+          body_path: RELEASE_NOTES.md

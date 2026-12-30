@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gate 0 minimal shell; the Depthform theme lands with the full UI. -->
+    <style name="Theme.ParcelHatch" parent="@android:style/Theme.DeviceDefault.NoActionBar" />
+</resources>
