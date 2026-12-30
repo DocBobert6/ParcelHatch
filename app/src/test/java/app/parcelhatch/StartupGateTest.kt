@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Robolectric startup gate (standing rule, 2026-11-11): MainActivity must
- * launch and compose its first frame with the expected Gate 0 text. The
+ * launch and compose its first frame with the expected Gate 1 text. The
  * dex register guard in CI covers the ART verifier limit Robolectric
  * cannot see.
  */
@@ -35,8 +35,8 @@ class StartupGateTest {
             texts.any { it.contains("Choose APK") },
         )
         assertTrue(
-            "Install action missing from first frame: $texts",
-            texts.any { it.contains("Install") },
+            "default-installer guidance missing from first frame: $texts",
+            texts.any { it.contains("default") },
         )
     }
 

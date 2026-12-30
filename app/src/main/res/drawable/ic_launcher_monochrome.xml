@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome silhouette for themed icons: steel hatch frame, flap with
+     handle, parcel emerging. Single colour; only alpha matters. Subject
+     inside the central 66dp safe zone of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hatch frame ring (even-odd cut-out for the opening) -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M28,26 h52 v50 h-52 z M34,32 h40 v38 h-40 z" />
+    <!-- Flap -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M34,32 h40 l-3,13 h-34 z" />
+    <!-- Handle bar -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M45,40.5 h18 v2.6 h-18 z" />
+    <!-- Parcel, three-quarter angle, front corner down -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M38,52 L54,47 L70,52 L70,68 L54,76 L38,68 z" />
+    <!-- Tape strip over the seal (cut-out stripe, even-odd with parcel) -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M57,48.2 L61,49.5 L61,72.5 L57,74.2 z" />
+</vector>

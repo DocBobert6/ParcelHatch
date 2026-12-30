@@ -99,3 +99,29 @@ object FailureTaxonomy {
         else -> "Install failed ($code)."
     }
 }
+
+/**
+ * Basic installed-state comparison for the Gate 1 sheet. Only a found
+ * installed package yields a comparison; a lookup miss is UNKNOWN, never
+ * guessed as "new" — package visibility can hide installed apps and the
+ * app holds no QUERY_ALL_PACKAGES (spec §5.5). Inspection truth
+ * (downgrade/signature/split claims) is Gate 3.
+ */
+enum class InstalledStatus { UPDATE, SAME_VERSION, OLDER_THAN_INSTALLED, UNKNOWN }
+
+object InstalledComparison {
+    fun compare(candidateVersionCode: Long, installedVersionCode: Long?): InstalledStatus =
+        when {
+            installedVersionCode == null -> InstalledStatus.UNKNOWN
+            candidateVersionCode > installedVersionCode -> InstalledStatus.UPDATE
+            candidateVersionCode == installedVersionCode -> InstalledStatus.SAME_VERSION
+            else -> InstalledStatus.OLDER_THAN_INSTALLED
+        }
+
+    fun stampText(status: InstalledStatus): String = when (status) {
+        InstalledStatus.UPDATE -> "UPDATE"
+        InstalledStatus.SAME_VERSION -> "SAME VERSION"
+        InstalledStatus.OLDER_THAN_INSTALLED -> "OLDER VERSION"
+        InstalledStatus.UNKNOWN -> "STATUS UNKNOWN"
+    }
+}

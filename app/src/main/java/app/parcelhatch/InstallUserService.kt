@@ -31,7 +31,7 @@ class InstallUserService : IInstallService.Stub {
 
     override fun uid(): Int = Os.getuid()
 
-    override fun install(apk: ParcelFileDescriptor, size: Long): String {
+    override fun install(apk: ParcelFileDescriptor, size: Long, progress: IInstallProgress?): String {
         val log = StringBuilder()
         var sessionId: Int? = null
         try {
@@ -46,6 +46,7 @@ class InstallUserService : IInstallService.Stub {
                 InstallPolicy.installWriteArgs(sessionId, size),
                 apk,
                 size,
+                progress,
                 timeoutSeconds = 600,
             )
             log.append(write.output)
@@ -109,6 +110,7 @@ class InstallUserService : IInstallService.Stub {
         args: List<String>,
         apk: ParcelFileDescriptor,
         size: Long,
+        progress: IInstallProgress?,
         timeoutSeconds: Long,
     ): PmResult {
         val process = ProcessBuilder(args).redirectErrorStream(true).start()
@@ -125,6 +127,8 @@ class InstallUserService : IInstallService.Stub {
                 process.outputStream.use { stdin ->
                     val buffer = ByteArray(256 * 1024)
                     var remaining = size
+                    var written = 0L
+                    var lastReported = 0L
                     while (remaining > 0) {
                         val read = input.read(
                             buffer, 0,
@@ -133,6 +137,13 @@ class InstallUserService : IInstallService.Stub {
                         if (read < 0) break
                         stdin.write(buffer, 0, read)
                         remaining -= read
+                        written += read
+                        // Real streamed bytes for the sheet's progress seam,
+                        // throttled so binder traffic stays trivial.
+                        if (written - lastReported >= 1024 * 1024 || remaining == 0L) {
+                            lastReported = written
+                            runCatching { progress?.onProgress(written, size) }
+                        }
                     }
                     stdin.flush()
                 }

@@ -9,6 +9,12 @@
 
     <queries>
         <package android:name="com.hamondev.shevery" />
+        <!-- Installed-state and Open-app lookups for launchable apps
+             (spec §5.5); still no QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -27,6 +33,30 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Files flow (spec §7): tapping an APK offers ParcelHatch
+                 in the system chooser; Always makes it the default. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.INSTALL_PACKAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+
+            <!-- Some file managers mislabel APKs as octet-stream; the
+                 .apk path suffix keeps this from claiming arbitrary
+                 downloads. Inspection still refuses non-APKs. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data
+                    android:mimeType="application/octet-stream"
+                    android:pathSuffix=".apk" />
             </intent-filter>
         </activity>
 

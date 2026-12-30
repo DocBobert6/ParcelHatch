@@ -69,6 +69,28 @@ class LogicTest {
     }
 
     @Test
+    fun installedComparisonNeverGuessesNew() {
+        assertEquals(
+            InstalledStatus.UPDATE,
+            InstalledComparison.compare(20, 10),
+        )
+        assertEquals(
+            InstalledStatus.SAME_VERSION,
+            InstalledComparison.compare(10, 10),
+        )
+        assertEquals(
+            InstalledStatus.OLDER_THAN_INSTALLED,
+            InstalledComparison.compare(5, 10),
+        )
+        // A lookup miss is unknown, never "new" (spec §5.5).
+        assertEquals(
+            InstalledStatus.UNKNOWN,
+            InstalledComparison.compare(10, null),
+        )
+        assertEquals("STATUS UNKNOWN", InstalledComparison.stampText(InstalledStatus.UNKNOWN))
+    }
+
+    @Test
     fun taxonomyCoversKnownAndUnknownCodes() {
         assertTrue(
             FailureTaxonomy.plainEnglish("INSTALL_FAILED_INSUFFICIENT_STORAGE")

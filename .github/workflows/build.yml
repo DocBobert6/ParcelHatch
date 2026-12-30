@@ -80,19 +80,19 @@ jobs:
       - name: Prepare APK name
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk dist/ParcelHatch-0.1.0.apk
+          cp app/build/outputs/apk/release/*.apk dist/ParcelHatch-0.2.0.apk
           ls -lh dist
-          sha256sum dist/ParcelHatch-0.1.0.apk
+          sha256sum dist/ParcelHatch-0.2.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: parcelhatch-0.1.0-apk
-          path: dist/ParcelHatch-0.1.0.apk
+          name: parcelhatch-0.2.0-apk
+          path: dist/ParcelHatch-0.2.0.apk
 
       - name: Publish GitHub release (tag builds)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/ParcelHatch-0.1.0.apk
+          files: dist/ParcelHatch-0.2.0.apk
           body_path: RELEASE_NOTES.md

@@ -1,0 +1,354 @@
+package app.parcelhatch
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun HomeScreen(
+    palette: HatchPalette,
+    status: BackendStatus,
+    statusDetail: String,
+    busy: Boolean,
+    onPair: () -> Unit,
+    onOpenShevery: () -> Unit,
+    onRefresh: () -> Unit,
+    onChooseApk: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            "ParcelHatch",
+            color = palette.ink,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            "Install APKs through the shell route, paired with Shevery. " +
+                "Tap an APK in Files, or choose one here.",
+            color = palette.muted,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+        )
+        StatusPlate(palette, status, statusDetail)
+        if (status == BackendStatus.NOT_GRANTED) {
+            HatchButton(palette, "Pair with Shevery", primary = true, onClick = onPair)
+        }
+        if (status == BackendStatus.NOT_RUNNING ||
+            status == BackendStatus.NOT_GRANTED ||
+            status == BackendStatus.TOO_OLD
+        ) {
+            HatchButton(palette, "Open Shevery", primary = false, onClick = onOpenShevery)
+        }
+        HatchButton(
+            palette,
+            if (busy) "Reading package…" else "Choose APK",
+            primary = true,
+            enabled = !busy,
+            onClick = onChooseApk,
+        )
+        HatchButton(palette, "Refresh status", primary = false, onClick = onRefresh)
+        HatchPlate(palette, Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Make ParcelHatch the default",
+                    color = palette.ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Open any APK in Files, choose ParcelHatch, then Always. " +
+                        "Android keeps that choice; ParcelHatch cannot set or " +
+                        "detect it for you.",
+                    color = palette.muted,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+            }
+        }
+        Text(
+            "Version ${BuildConfig.VERSION_NAME} · No internet permission",
+            color = palette.muted,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+fun SheetScreen(
+    palette: HatchPalette,
+    phase: SheetPhase,
+    candidate: CandidateInfo?,
+    fileName: String,
+    status: BackendStatus,
+    statusDetail: String,
+    writtenBytes: Long,
+    totalBytes: Long,
+    failureText: String,
+    rawOutput: String,
+    canOpenApp: Boolean,
+    onPair: () -> Unit,
+    onOpenShevery: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenApp: () -> Unit,
+    onDone: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Install parcel",
+                color = palette.ink,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (phase == SheetPhase.SUCCESS) {
+                StampChip(palette, "INSTALLED", palette.success)
+            }
+        }
+
+        when (phase) {
+            SheetPhase.READING -> HatchPlate(palette, Modifier.fillMaxWidth()) {
+                Text(
+                    "Reading package…",
+                    color = palette.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            SheetPhase.INVALID -> HatchPlate(palette, Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("⚠", color = palette.warning, fontSize = 18.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "This file isn't a readable APK",
+                            color = palette.ink,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        if (fileName.isNotEmpty()) {
+                            "$fileName could not be read as an Android package. " +
+                                "Nothing was installed."
+                        } else {
+                            "The file could not be read as an Android package. " +
+                                "Nothing was installed."
+                        },
+                        color = palette.muted,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                    )
+                }
+            }
+            else -> if (candidate != null) {
+                ParcelCard(palette, candidate)
+            }
+        }
+
+        StatusPlate(palette, status, statusDetail)
+        if (status == BackendStatus.NOT_GRANTED &&
+            phase != SheetPhase.SUCCESS && phase != SheetPhase.INSTALLING
+        ) {
+            HatchButton(palette, "Pair with Shevery", primary = true, onClick = onPair)
+        }
+        if ((status == BackendStatus.NOT_RUNNING || status == BackendStatus.TOO_OLD) &&
+            phase != SheetPhase.SUCCESS && phase != SheetPhase.INSTALLING
+        ) {
+            HatchButton(palette, "Open Shevery", primary = false, onClick = onOpenShevery)
+        }
+
+        if (phase == SheetPhase.INSTALLING) {
+            ProgressSeam(palette, writtenBytes, totalBytes)
+        }
+
+        if (phase == SheetPhase.FAILURE && failureText.isNotEmpty()) {
+            HatchPlate(palette, Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        failureText,
+                        color = palette.failure,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 22.sp,
+                    )
+                    if (rawOutput.isNotEmpty()) {
+                        DetailsDisclosure(palette, "Details", rawOutput)
+                    }
+                }
+            }
+        }
+
+        when (phase) {
+            SheetPhase.READY, SheetPhase.FAILURE -> {
+                HatchButton(
+                    palette,
+                    if (phase == SheetPhase.FAILURE) "Try again" else "Install",
+                    primary = true,
+                    enabled = status == BackendStatus.READY && candidate != null,
+                    onClick = onInstall,
+                )
+                HatchButton(palette, "Done", primary = false, onClick = onDone)
+            }
+            SheetPhase.INSTALLING -> HatchButton(
+                palette, "Installing…", primary = true, enabled = false, onClick = {},
+            )
+            SheetPhase.SUCCESS -> {
+                if (canOpenApp) {
+                    HatchButton(palette, "Open app", primary = true, onClick = onOpenApp)
+                }
+                HatchButton(palette, "Done", primary = false, onClick = onDone)
+            }
+            SheetPhase.INVALID -> HatchButton(
+                palette, "Done", primary = true, onClick = onDone,
+            )
+            SheetPhase.READING -> HatchButton(
+                palette, "Done", primary = false, onClick = onDone,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParcelCard(palette: HatchPalette, candidate: CandidateInfo) {
+    HatchPlate(palette, Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Raised icon medallion.
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .shadow(3.dp, RoundedCornerShape(18.dp), clip = false)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.raised)
+                        .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                        .semantics { contentDescription = "${candidate.label} icon" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val icon = candidate.icon
+                    if (icon != null) {
+                        Image(
+                            bitmap = icon.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp),
+                        )
+                    } else {
+                        Text("APK", color = palette.accentText, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        candidate.label,
+                        color = palette.ink,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 25.sp,
+                    )
+                    Text(
+                        candidate.packageName,
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                    )
+                    Text(
+                        "Version ${candidate.versionName} · ${formatBytes(candidate.sizeBytes)}",
+                        color = palette.muted,
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                StampChip(
+                    palette,
+                    InstalledComparison.stampText(candidate.installedStatus),
+                    when (candidate.installedStatus) {
+                        InstalledStatus.UPDATE -> palette.accentText
+                        InstalledStatus.SAME_VERSION -> palette.muted
+                        InstalledStatus.OLDER_THAN_INSTALLED -> palette.warning
+                        InstalledStatus.UNKNOWN -> palette.muted
+                    },
+                )
+                Text(
+                    when (candidate.installedStatus) {
+                        InstalledStatus.UPDATE ->
+                            "Installed ${candidate.installedVersionName ?: ""} → ${candidate.versionName}"
+                        InstalledStatus.SAME_VERSION ->
+                            "Same version as installed — reinstall"
+                        InstalledStatus.OLDER_THAN_INSTALLED ->
+                            "Older than installed ${candidate.installedVersionName ?: ""}"
+                        InstalledStatus.UNKNOWN -> "Installed status unknown"
+                    },
+                    color = palette.muted,
+                    fontSize = 14.sp,
+                )
+            }
+            DetailsDisclosure(
+                palette,
+                "Package details",
+                "File: ${candidate.fileName}\n" +
+                    "Package: ${candidate.packageName}\n" +
+                    "Version: ${candidate.versionName} (${candidate.versionCode})\n" +
+                    "Size: ${candidate.sizeBytes} bytes",
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsDisclosure(palette: HatchPalette, title: String, body: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (expanded) "$title ▾" else "$title ▸",
+            color = palette.accentText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable { expanded = !expanded }
+                .padding(vertical = 4.dp)
+                .semantics { contentDescription = "$title, tap to ${if (expanded) "hide" else "show"}" },
+        )
+        if (expanded) {
+            SelectionContainer {
+                Text(
+                    body,
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+    }
+}
