@@ -56,6 +56,21 @@ jobs:
           check aidl aar 4fc4d02d24d48bfd8b79f3083b55dcbf2c769c998015319946e7fdf9d30976ae
           check shared aar 055ab71330cda77af858f5e42dc18656209f0385edc698c2446598da4ffb8f54
 
+      - name: Verify Shizuku artifact checksums (supply-chain guard)
+        run: |
+          # Same pinning as Shevery: exact 13.1.5 artifacts from Maven
+          # Central, SHA-256 recorded 2026-12-30, also in
+          # gradle/verification-metadata.xml.
+          base="https://repo1.maven.org/maven2/dev/rikka/shizuku"
+          check() {
+            curl -fsSL "$base/$1/13.1.5/$1-13.1.5.aar" -o "/tmp/$1-13.1.5.aar"
+            echo "$2  /tmp/$1-13.1.5.aar" | sha256sum -c -
+          }
+          check api 4def9bde498ef8626614c2fc5db9af4749c86f16f6c33e3f5658d35e70bab59b
+          check provider b0f18cd9812464ec171c53cac93a819fe411718a3965c311f01eb4de265381b3
+          check aidl 33fe7191cdd69fcb66d649264f3b0c47acb2f3d6343afc05b98dbbff6f221963
+          check shared 4659642c9339be0a26e9c65bb8648f7ad6d8f4a465f557993ccbc78802381635
+
       - name: Run unit tests (incl. Robolectric startup + manifest gates)
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
@@ -80,19 +95,19 @@ jobs:
       - name: Prepare APK name
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk dist/ParcelHatch-0.2.1.apk
+          cp app/build/outputs/apk/release/*.apk dist/ParcelHatch-0.3.0.apk
           ls -lh dist
-          sha256sum dist/ParcelHatch-0.2.1.apk
+          sha256sum dist/ParcelHatch-0.3.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: parcelhatch-0.2.1-apk
-          path: dist/ParcelHatch-0.2.1.apk
+          name: parcelhatch-0.3.0-apk
+          path: dist/ParcelHatch-0.3.0.apk
 
       - name: Publish GitHub release (tag builds)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/ParcelHatch-0.2.1.apk
+          files: dist/ParcelHatch-0.3.0.apk
           body_path: RELEASE_NOTES.md

@@ -42,6 +42,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.hamondev.shevery.api.SheveryApiConstants
 import com.hamondev.shevery.api.SheveryPrivilege
+import rikka.shizuku.Shizuku
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -50,15 +51,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * Gate 1: Files flow + Hatch Steel UI (spec §13). One activity, two
- * surfaces — home and the install sheet. VIEW / INSTALL_PACKAGE intents
- * (and the in-app picker) stage the APK to private cache at once,
- * inspect it, and install through the Gate 0 native Shevery UserService
- * path, unchanged: argument arrays, streamed bytes, never `-i`.
+ * Gate 2: backend states (spec §4, §13). One activity, two surfaces —
+ * home and the install sheet. Shevery native is the primary pairing,
+ * Shizuku legacy the secondary; selection is automatic (granted beats
+ * ungranted, Shevery wins ties) and the user never chooses. Both
+ * backends bind the same narrow InstallUserService: argument arrays,
+ * streamed bytes, never `-i`. A backend that dies mid-install fails
+ * honestly; nothing silently retries on the other backend.
  */
 class MainActivity : ComponentActivity() {
 
-    private var status by mutableStateOf(BackendStatus.CHECKING)
+    private var decision by mutableStateOf(BackendDecision(BackendStatus.CHECKING))
     private var statusDetail by mutableStateOf("")
     private var sheetOpen by mutableStateOf(false)
     private var sheetPhase by mutableStateOf(SheetPhase.READING)
@@ -79,12 +82,19 @@ class MainActivity : ComponentActivity() {
     private val binderListener = SheveryPrivilege.OnBinderReceivedListener { refreshStatus() }
     private val permissionListener =
         SheveryPrivilege.OnPermissionResultListener { _, _ -> refreshStatus() }
+    private val shizukuBinderListener = Shizuku.OnBinderReceivedListener { refreshStatus() }
+    private val shizukuDeadListener = Shizuku.OnBinderDeadListener { refreshStatus() }
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { _, _ -> refreshStatus() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         runCatching { SheveryPrivilege.addBinderReceivedListenerSticky(binderListener) }
         runCatching { SheveryPrivilege.addPermissionResultListener(permissionListener) }
+        runCatching { Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener) }
+        runCatching { Shizuku.addBinderDeadListener(shizukuDeadListener) }
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
         sweepStagedLeftovers()
         setContent { ParcelHatchApp() }
         handleInstallIntent(intent)
@@ -104,6 +114,9 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { SheveryPrivilege.removeBinderReceivedListener(binderListener) }
         runCatching { SheveryPrivilege.removePermissionResultListener(permissionListener) }
+        runCatching { Shizuku.removeBinderReceivedListener(shizukuBinderListener) }
+        runCatching { Shizuku.removeBinderDeadListener(shizukuDeadListener) }
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         super.onDestroy()
     }
 
@@ -119,68 +132,159 @@ class MainActivity : ComponentActivity() {
         openSheetFor(uri)
     }
 
-    private fun sheveryInstalled(): Boolean = try {
-        packageManager.getPackageInfo(SHEVERY_PACKAGE, 0)
+    private fun packageInstalled(packageName: String): Boolean = try {
+        packageManager.getPackageInfo(packageName, 0)
         true
     } catch (_: PackageManager.NameNotFoundException) {
         false
     }
 
-    private fun refreshStatus() {
-        if (!sheveryInstalled()) {
-            status = BackendStatus.NOT_INSTALLED
-            statusDetail = "Shevery is not installed on this phone. " +
-                "ParcelHatch pairs with Shevery to install APKs."
-            return
+    /** Probed Shevery state + ready detail (UID/protocol), off main thread. */
+    private fun probeShevery(): Pair<BackendState, String?> {
+        if (!packageInstalled(SHEVERY_PACKAGE)) return BackendState.ABSENT to null
+        return try {
+            runCatching { SheveryPrivilege.connectFast(applicationContext) }
+            val snapshot = SheveryPrivilege.snapshot()
+            when {
+                !snapshot.isReady() -> BackendState.NOT_RUNNING to null
+                snapshot.protocol in 1 until MIN_PROTOCOL -> BackendState.TOO_OLD to
+                    "Shevery needs updating for native pairing " +
+                    "(protocol ${snapshot.protocol}, need $MIN_PROTOCOL+). " +
+                    "ParcelHatch never asks you to enable Compatibility " +
+                    "Stubs instead."
+                SheveryPrivilege.isGranted() -> BackendState.GRANTED to
+                    "Paired with Shevery. Server UID ${snapshot.uid}, " +
+                    "protocol ${snapshot.protocol}.${snapshot.patch}."
+                else -> BackendState.NOT_GRANTED to null
+            }
+        } catch (_: Throwable) {
+            BackendState.ERROR to null
         }
+    }
+
+    /**
+     * Probed Shizuku state + ready detail. The legacy binder is accepted
+     * from whoever delivers it (real Shizuku, or incidentally Shevery
+     * Compatibility Stubs), but stubs are never required or suggested:
+     * Shevery users are served by the native path.
+     */
+    private fun probeShizuku(): Pair<BackendState, String?> {
+        val installed = packageInstalled(SHIZUKU_PACKAGE)
+        val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (!running) {
+            return (if (installed) BackendState.NOT_RUNNING else BackendState.ABSENT) to null
+        }
+        return try {
+            when {
+                Shizuku.isPreV11() -> BackendState.TOO_OLD to null
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED ->
+                    BackendState.GRANTED to
+                        "Paired with Shizuku. Server UID ${Shizuku.getUid()}."
+                else -> BackendState.NOT_GRANTED to null
+            }
+        } catch (_: Throwable) {
+            BackendState.ERROR to null
+        }
+    }
+
+    private fun refreshStatus() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val (next, detail) = try {
-                runCatching { SheveryPrivilege.connectFast(applicationContext) }
-                val snapshot = SheveryPrivilege.snapshot()
-                when {
-                    !snapshot.isReady() -> BackendStatus.NOT_RUNNING to
-                        "Shevery is installed but not running. Open Shevery, " +
-                        "start it, then come back. After a reboot Shevery " +
-                        "needs starting again."
-                    snapshot.protocol in 1 until MIN_PROTOCOL -> BackendStatus.TOO_OLD to
-                        "Shevery needs updating for native pairing " +
-                        "(protocol ${snapshot.protocol}, need $MIN_PROTOCOL+)."
-                    SheveryPrivilege.isGranted() -> BackendStatus.READY to
-                        "Paired with Shevery. Server UID ${snapshot.uid}, " +
-                        "protocol ${snapshot.protocol}.${snapshot.patch}."
-                    else -> BackendStatus.NOT_GRANTED to
-                        "Shevery is running but has not granted ParcelHatch " +
-                        "access yet. Tap Pair with Shevery."
+            val (shevery, sheveryDetail) = probeShevery()
+            val (shizuku, shizukuDetail) = probeShizuku()
+            val next = BackendSelection.select(shevery, shizuku)
+            val detail = when (next.status) {
+                BackendStatus.READY_SHEVERY -> sheveryDetail
+                    ?: BackendSelection.guidance(next, shevery, shizuku)
+                BackendStatus.READY_SHIZUKU -> {
+                    val base = shizukuDetail
+                        ?: BackendSelection.guidance(next, shevery, shizuku)
+                    val note = BackendSelection.guidance(next, shevery, shizuku)
+                    if (note == "Paired with Shizuku.") {
+                        base
+                    } else {
+                        base + " " + note.removePrefix("Paired with Shizuku. ")
+                    }
                 }
-            } catch (t: Throwable) {
-                BackendStatus.ERROR to "Could not talk to Shevery: $t"
+                BackendStatus.SHEVERY_TOO_OLD -> sheveryDetail
+                    ?: BackendSelection.guidance(next, shevery, shizuku)
+                else -> BackendSelection.guidance(next, shevery, shizuku)
             }
             withContext(Dispatchers.Main) {
-                status = next
+                decision = next
                 statusDetail = detail
             }
         }
     }
 
-    private fun pairWithShevery() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { SheveryPrivilege.connectFast(applicationContext) }
-            val error = runCatching {
-                SheveryPrivilege.requestPermission(REQUEST_CODE_PAIR)
-            }.exceptionOrNull()
-            if (error != null) {
-                withContext(Dispatchers.Main) {
-                    statusDetail = "Pair request failed: $error"
+    private fun pairWith(backend: BackendKind) {
+        when (backend) {
+            BackendKind.SHEVERY -> lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { SheveryPrivilege.connectFast(applicationContext) }
+                val error = runCatching {
+                    SheveryPrivilege.requestPermission(REQUEST_CODE_PAIR)
+                }.exceptionOrNull()
+                if (error != null) {
+                    withContext(Dispatchers.Main) {
+                        statusDetail = "Pair request to Shevery failed: $error"
+                    }
+                }
+            }
+            BackendKind.SHIZUKU -> lifecycleScope.launch(Dispatchers.IO) {
+                val rationale = runCatching {
+                    Shizuku.shouldShowRequestPermissionRationale()
+                }.getOrDefault(false)
+                if (rationale) {
+                    withContext(Dispatchers.Main) {
+                        statusDetail = "Shizuku was told not to ask again. " +
+                            "Open Shizuku and grant ParcelHatch there, " +
+                            "then come back."
+                    }
+                } else {
+                    val error = runCatching {
+                        Shizuku.requestPermission(REQUEST_CODE_PAIR)
+                    }.exceptionOrNull()
+                    if (error != null) {
+                        withContext(Dispatchers.Main) {
+                            statusDetail = "Pair request to Shizuku failed: $error"
+                        }
+                    }
                 }
             }
         }
     }
 
-    private fun openShevery() {
-        val intent = packageManager.getLaunchIntentForPackage(SHEVERY_PACKAGE)
+    private fun openBackend(backend: BackendKind) {
+        val pkg = when (backend) {
+            BackendKind.SHEVERY -> SHEVERY_PACKAGE
+            BackendKind.SHIZUKU -> SHIZUKU_PACKAGE
+        }
+        val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(intent) }
+        } else {
+            statusDetail = "${backend.displayName} could not be opened from here."
+        }
+    }
+
+    /** Neither present: store first, browser fallback (spec §3.1 amended
+     *  by Robert's Gate 2 direction: get-actions, Shevery primary). */
+    private fun getBackend(backend: BackendKind) {
+        val pkg = when (backend) {
+            BackendKind.SHEVERY -> SHEVERY_PACKAGE
+            BackendKind.SHIZUKU -> SHIZUKU_PACKAGE
+        }
+        val web = when (backend) {
+            BackendKind.SHEVERY -> "https://github.com/HmnDev-Tech/shevery"
+            BackendKind.SHIZUKU -> "https://shizuku.rikka.app/download/"
+        }
+        val store = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { startActivity(store) }.isSuccess
+        if (!opened) {
+            val browser = Intent(Intent.ACTION_VIEW, Uri.parse(web))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(browser) }
         }
     }
 
@@ -320,6 +424,10 @@ class MainActivity : ComponentActivity() {
     private fun installStaged() {
         val staged = stagedFile ?: return
         val size = stagedSize
+        // The backend is chosen once, here, by the automatic selection.
+        // If it dies mid-install the install fails honestly; it never
+        // silently retries on the other backend (spec §4).
+        val backend = decision.activeBackend ?: return
         if (size <= 0L || !staged.exists() || sheetPhase == SheetPhase.INSTALLING) return
         sheetPhase = SheetPhase.INSTALLING
         writtenBytes = 0L
@@ -328,16 +436,18 @@ class MainActivity : ComponentActivity() {
         rawOutput = ""
         lifecycleScope.launch(Dispatchers.IO) {
             val outcome = try {
-                val snapshot = SheveryPrivilege.snapshot()
-                if (snapshot.supportedCapabilities != 0 &&
-                    !SheveryPrivilege.hasCapability(SheveryApiConstants.CAP_USER_SERVICE)
-                ) {
-                    throw IllegalStateException(
-                        "Shevery has not granted the UserService capability " +
-                            "to ParcelHatch. Re-pair in Shevery and try again."
-                    )
+                if (backend == BackendKind.SHEVERY) {
+                    val snapshot = SheveryPrivilege.snapshot()
+                    if (snapshot.supportedCapabilities != 0 &&
+                        !SheveryPrivilege.hasCapability(SheveryApiConstants.CAP_USER_SERVICE)
+                    ) {
+                        throw IllegalStateException(
+                            "Shevery has not granted the UserService capability " +
+                                "to ParcelHatch. Re-pair in Shevery and try again."
+                        )
+                    }
                 }
-                val service = bindInstallService()
+                val service = bindInstallService(backend)
                 try {
                     val progress = object : IInstallProgress.Stub() {
                         override fun onProgress(written: Long, total: Long) {
@@ -355,10 +465,13 @@ class MainActivity : ComponentActivity() {
                     val serviceUid = runCatching { service.uid() }.getOrDefault(-1)
                     raw to serviceUid
                 } finally {
-                    unbindInstallService()
+                    unbindInstallService(backend)
                 }
             } catch (t: Throwable) {
-                ("FAILURE\n$t" to -1)
+                // Backend died / grant revoked / bind refused: name the
+                // backend, keep the raw error in Details, offer retry by
+                // user tap only (spec §4, §11).
+                ("BACKEND_DIED\n$t" to -1)
             }
             withContext(Dispatchers.Main) {
                 val (raw, serviceUid) = outcome
@@ -374,8 +487,15 @@ class MainActivity : ComponentActivity() {
                     stagedFile?.delete()
                     stagedFile = null
                     if (serviceUid >= 0) {
-                        statusDetail = "Installed through Shevery (service UID $serviceUid)."
+                        statusDetail = "Installed through ${backend.displayName} (service UID $serviceUid)."
                     }
+                } else if (raw.startsWith("BACKEND_DIED")) {
+                    failureText = "${backend.displayName} stopped or revoked " +
+                        "access during the install, so nothing was " +
+                        "installed. Check ${backend.displayName} is " +
+                        "running and has granted ParcelHatch, then try again."
+                    rawOutput = body
+                    sheetPhase = SheetPhase.FAILURE
                 } else {
                     val code = InstallPolicy.parseFailureCode(body)
                     failureText = FailureTaxonomy.plainEnglish(code)
@@ -387,7 +507,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun bindInstallService(): IInstallService {
+    private suspend fun bindInstallService(backend: BackendKind): IInstallService {
         val deferred = CompletableDeferred<IInstallService>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder?) {
@@ -396,7 +516,9 @@ class MainActivity : ComponentActivity() {
                     deferred.complete(service)
                 } else {
                     deferred.completeExceptionally(
-                        IllegalStateException("Shevery returned an invalid service binder.")
+                        IllegalStateException(
+                            "${backend.displayName} returned an invalid service binder."
+                        )
                     )
                 }
             }
@@ -404,30 +526,56 @@ class MainActivity : ComponentActivity() {
             override fun onServiceDisconnected(name: ComponentName) {
                 if (!deferred.isCompleted) {
                     deferred.completeExceptionally(
-                        IllegalStateException("Install service disconnected before binding.")
+                        IllegalStateException(
+                            "Install service disconnected before binding."
+                        )
                     )
                 }
             }
         }
         installConnection = connection
-        val args = SheveryPrivilege.UserServiceArgs(
-            ComponentName(packageName, InstallUserService::class.java.name)
-        )
-            .daemon(false)
-            .tag(USER_SERVICE_TAG)
-            .processNameSuffix("install")
-            .version(BuildConfig.VERSION_CODE)
-        SheveryPrivilege.bindUserService(args, connection)
+        when (backend) {
+            BackendKind.SHEVERY -> {
+                val args = SheveryPrivilege.UserServiceArgs(
+                    ComponentName(packageName, InstallUserService::class.java.name)
+                )
+                    .daemon(false)
+                    .tag(USER_SERVICE_TAG)
+                    .processNameSuffix("install")
+                    .version(BuildConfig.VERSION_CODE)
+                SheveryPrivilege.bindUserService(args, connection)
+            }
+            BackendKind.SHIZUKU -> {
+                val args = Shizuku.UserServiceArgs(
+                    ComponentName(packageName, InstallUserService::class.java.name)
+                )
+                    .daemon(false)
+                    .tag(USER_SERVICE_TAG)
+                    .processNameSuffix("install")
+                    .version(BuildConfig.VERSION_CODE)
+                Shizuku.bindUserService(args, connection)
+            }
+        }
         return withTimeout(BIND_TIMEOUT_MS) { deferred.await() }
     }
 
-    private fun unbindInstallService() {
+    private fun unbindInstallService(backend: BackendKind) {
         val connection = installConnection ?: return
         installConnection = null
-        val args = SheveryPrivilege.UserServiceArgs(
-            ComponentName(packageName, InstallUserService::class.java.name)
-        ).tag(USER_SERVICE_TAG)
-        runCatching { SheveryPrivilege.unbindUserService(args, connection, true) }
+        when (backend) {
+            BackendKind.SHEVERY -> {
+                val args = SheveryPrivilege.UserServiceArgs(
+                    ComponentName(packageName, InstallUserService::class.java.name)
+                ).tag(USER_SERVICE_TAG)
+                runCatching { SheveryPrivilege.unbindUserService(args, connection, true) }
+            }
+            BackendKind.SHIZUKU -> {
+                val args = Shizuku.UserServiceArgs(
+                    ComponentName(packageName, InstallUserService::class.java.name)
+                ).tag(USER_SERVICE_TAG)
+                runCatching { Shizuku.unbindUserService(args, connection, true) }
+            }
+        }
     }
 
     private fun closeSheet() {
@@ -491,15 +639,16 @@ class MainActivity : ComponentActivity() {
                         phase = sheetPhase,
                         candidate = candidate,
                         fileName = sheetFileName,
-                        status = status,
+                        decision = decision,
                         statusDetail = statusDetail,
                         writtenBytes = writtenBytes,
                         totalBytes = totalBytes,
                         failureText = failureText,
                         rawOutput = rawOutput,
                         canOpenApp = canOpenApp,
-                        onPair = { pairWithShevery() },
-                        onOpenShevery = { openShevery() },
+                        onPair = { pairWith(it) },
+                        onOpenBackend = { openBackend(it) },
+                        onGetBackend = { getBackend(it) },
                         onInstall = {
                             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                             installStaged()
@@ -510,11 +659,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HomeScreen(
                         palette = palette,
-                        status = status,
+                        decision = decision,
                         statusDetail = statusDetail,
                         busy = homeBusy,
-                        onPair = { pairWithShevery() },
-                        onOpenShevery = { openShevery() },
+                        onPair = { pairWith(it) },
+                        onOpenBackend = { openBackend(it) },
+                        onGetBackend = { getBackend(it) },
                         onRefresh = { refreshStatus() },
                         onChooseApk = {
                             picker.launch(
@@ -532,6 +682,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SHEVERY_PACKAGE = "com.hamondev.shevery"
+        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val REQUEST_CODE_PAIR = 1001
         const val USER_SERVICE_TAG = "parcelhatch-install"
         const val BIND_TIMEOUT_MS = 30_000L

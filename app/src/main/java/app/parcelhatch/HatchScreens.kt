@@ -36,11 +36,12 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun HomeScreen(
     palette: HatchPalette,
-    status: BackendStatus,
+    decision: BackendDecision,
     statusDetail: String,
     busy: Boolean,
-    onPair: () -> Unit,
-    onOpenShevery: () -> Unit,
+    onPair: (BackendKind) -> Unit,
+    onOpenBackend: (BackendKind) -> Unit,
+    onGetBackend: (BackendKind) -> Unit,
     onRefresh: () -> Unit,
     onChooseApk: () -> Unit,
 ) {
@@ -53,22 +54,15 @@ fun HomeScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            "Install APKs through the shell route, paired with Shevery. " +
+            "Install APKs through the shell route, paired with Shevery " +
+                "(or Shizuku). " +
                 "Tap an APK in Files, or choose one here.",
             color = palette.muted,
             fontSize = 16.sp,
             lineHeight = 22.sp,
         )
-        StatusPlate(palette, status, statusDetail)
-        if (status == BackendStatus.NOT_GRANTED) {
-            HatchButton(palette, "Pair with Shevery", primary = true, onClick = onPair)
-        }
-        if (status == BackendStatus.NOT_RUNNING ||
-            status == BackendStatus.NOT_GRANTED ||
-            status == BackendStatus.TOO_OLD
-        ) {
-            HatchButton(palette, "Open Shevery", primary = false, onClick = onOpenShevery)
-        }
+        StatusPlate(palette, decision.status, statusDetail)
+        BackendActions(palette, decision, onPair, onOpenBackend, onGetBackend)
         HatchButton(
             palette,
             if (busy) "Reading package…" else "Choose APK",
@@ -109,15 +103,16 @@ fun SheetScreen(
     phase: SheetPhase,
     candidate: CandidateInfo?,
     fileName: String,
-    status: BackendStatus,
+    decision: BackendDecision,
     statusDetail: String,
     writtenBytes: Long,
     totalBytes: Long,
     failureText: String,
     rawOutput: String,
     canOpenApp: Boolean,
-    onPair: () -> Unit,
-    onOpenShevery: () -> Unit,
+    onPair: (BackendKind) -> Unit,
+    onOpenBackend: (BackendKind) -> Unit,
+    onGetBackend: (BackendKind) -> Unit,
     onInstall: () -> Unit,
     onOpenApp: () -> Unit,
     onDone: () -> Unit,
@@ -177,16 +172,9 @@ fun SheetScreen(
             }
         }
 
-        StatusPlate(palette, status, statusDetail)
-        if (status == BackendStatus.NOT_GRANTED &&
-            phase != SheetPhase.SUCCESS && phase != SheetPhase.INSTALLING
-        ) {
-            HatchButton(palette, "Pair with Shevery", primary = true, onClick = onPair)
-        }
-        if ((status == BackendStatus.NOT_RUNNING || status == BackendStatus.TOO_OLD) &&
-            phase != SheetPhase.SUCCESS && phase != SheetPhase.INSTALLING
-        ) {
-            HatchButton(palette, "Open Shevery", primary = false, onClick = onOpenShevery)
+        StatusPlate(palette, decision.status, statusDetail)
+        if (phase != SheetPhase.SUCCESS && phase != SheetPhase.INSTALLING) {
+            BackendActions(palette, decision, onPair, onOpenBackend, onGetBackend)
         }
 
         if (phase == SheetPhase.INSTALLING) {
@@ -216,7 +204,7 @@ fun SheetScreen(
                     palette,
                     if (phase == SheetPhase.FAILURE) "Try again" else "Install",
                     primary = true,
-                    enabled = status == BackendStatus.READY && candidate != null,
+                    enabled = decision.isReady && candidate != null,
                     onClick = onInstall,
                 )
                 HatchButton(palette, "Done", primary = false, onClick = onDone)
@@ -414,5 +402,51 @@ private fun PackageDetails(palette: HatchPalette, candidate: CandidateInfo) {
                 DetailRow(palette, label, value)
             }
         }
+    }
+}
+
+/**
+ * State actions under the status plate (Gate 2): Pair and/or Open for the
+ * backend selection picked, or Get Shevery (primary) / Get Shizuku
+ * (secondary) when neither is present. The user never chooses a backend;
+ * these buttons only follow the automatic selection.
+ */
+@Composable
+private fun BackendActions(
+    palette: HatchPalette,
+    decision: BackendDecision,
+    onPair: (BackendKind) -> Unit,
+    onOpenBackend: (BackendKind) -> Unit,
+    onGetBackend: (BackendKind) -> Unit,
+) {
+    decision.pairTarget?.let { target ->
+        HatchButton(
+            palette,
+            "Pair with ${target.displayName}",
+            primary = true,
+            onClick = { onPair(target) },
+        )
+    }
+    decision.openTarget?.let { target ->
+        HatchButton(
+            palette,
+            "Open ${target.displayName}",
+            primary = false,
+            onClick = { onOpenBackend(target) },
+        )
+    }
+    if (decision.showGetActions) {
+        HatchButton(
+            palette,
+            "Get Shevery (recommended)",
+            primary = true,
+            onClick = { onGetBackend(BackendKind.SHEVERY) },
+        )
+        HatchButton(
+            palette,
+            "Get Shizuku",
+            primary = false,
+            onClick = { onGetBackend(BackendKind.SHIZUKU) },
+        )
     }
 }

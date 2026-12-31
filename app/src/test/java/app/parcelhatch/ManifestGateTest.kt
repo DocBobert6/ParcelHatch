@@ -11,17 +11,18 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Manifest contract (spec §5.3, §7): the Shevery provider authority is
- * exactly `app.parcelhatch.shevery` (the CleanBot lesson — any other
- * authority and the binder is never delivered), the native permission is
- * declared, and there is no INTERNET permission.
+ * Manifest contract (spec §5.3, §5.4, §7): both provider authorities are
+ * exact — `app.parcelhatch.shevery` and `app.parcelhatch.shizuku` (the
+ * CleanBot lesson — any other authority and the binder is never
+ * delivered) — both backend permissions are declared, and there is no
+ * INTERNET permission.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ManifestGateTest {
 
     @Test
-    fun sheveryProviderAuthorityIsExact() {
+    fun providerAuthoritiesAreExact() {
         val context = RuntimeEnvironment.getApplication()
         val info = context.packageManager.getPackageInfo(
             context.packageName,
@@ -37,9 +38,21 @@ class ManifestGateTest {
         assertFalse(shevery.multiprocess)
 
         val permissions = info.requestedPermissions?.toList().orEmpty()
+        val shizuku = providers.singleOrNull {
+            it.name == "rikka.shizuku.ShizukuProvider"
+        }
+        assertTrue("ShizukuProvider missing from manifest: $providers", shizuku != null)
+        assertEquals("app.parcelhatch.shizuku", shizuku!!.authority)
+        assertTrue(shizuku.exported)
+        assertFalse(shizuku.multiprocess)
+
         assertTrue(
             "native Shevery permission missing: $permissions",
             permissions.contains("com.hamondev.shevery.permission.PRIVILEGED_API"),
+        )
+        assertTrue(
+            "Shizuku permission missing: $permissions",
+            permissions.contains("moe.shizuku.manager.permission.API_V23"),
         )
         assertFalse(
             "INTERNET permission must never be declared",

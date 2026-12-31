@@ -104,10 +104,6 @@ val HatchGunmetal = HatchPalette(
     warningOnCard = Color(0xFFB45309),
 )
 
-enum class BackendStatus {
-    CHECKING, NOT_INSTALLED, NOT_RUNNING, NOT_GRANTED, READY, TOO_OLD, ERROR
-}
-
 enum class SheetPhase { READING, READY, INSTALLING, SUCCESS, FAILURE, INVALID }
 
 data class CandidateInfo(
@@ -310,21 +306,15 @@ fun HatchButton(
 }
 
 fun lampColor(palette: HatchPalette, status: BackendStatus): Color = when (status) {
-    BackendStatus.READY -> palette.success
-    BackendStatus.NOT_GRANTED, BackendStatus.CHECKING -> palette.accentText
-    BackendStatus.NOT_INSTALLED, BackendStatus.NOT_RUNNING,
-    BackendStatus.TOO_OLD, BackendStatus.ERROR -> palette.failure
+    BackendStatus.READY_SHEVERY, BackendStatus.READY_SHIZUKU -> palette.success
+    BackendStatus.PAIR_SHEVERY, BackendStatus.PAIR_SHIZUKU,
+    BackendStatus.CHECKING -> palette.accentText
+    BackendStatus.START_SHEVERY, BackendStatus.START_SHIZUKU,
+    BackendStatus.SHEVERY_TOO_OLD, BackendStatus.SHIZUKU_TOO_OLD,
+    BackendStatus.NEITHER_PRESENT, BackendStatus.ERROR -> palette.failure
 }
 
-fun statusTitle(status: BackendStatus): String = when (status) {
-    BackendStatus.CHECKING -> "Checking Shevery…"
-    BackendStatus.NOT_INSTALLED -> "Shevery not installed"
-    BackendStatus.NOT_RUNNING -> "Shevery not running"
-    BackendStatus.NOT_GRANTED -> "Not paired yet"
-    BackendStatus.READY -> "Paired with Shevery"
-    BackendStatus.TOO_OLD -> "Shevery needs updating"
-    BackendStatus.ERROR -> "Shevery error"
-}
+fun statusTitle(status: BackendStatus): String = BackendSelection.title(status)
 
 /** Dock lamp in a machined bezel on the steel plate; always with words. */
 @Composable

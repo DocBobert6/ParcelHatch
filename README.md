@@ -7,7 +7,8 @@
 <p align="center">
   An APK installer for Android that installs through the shell route —
   the same identity <code>adb install</code> uses — paired natively with
-  <a href="https://github.com/HmnDev-Tech/shevery">Shevery</a>.
+  <a href="https://github.com/HmnDev-Tech/shevery">Shevery</a>, with
+  <a href="https://shizuku.rikka.app/">Shizuku</a> as a fallback.
 </p>
 
 Tap an APK in Files, check what it is, tap **Install** once. No computer,
@@ -19,9 +20,9 @@ Google's developer-verification rollout makes ordinary on-device installs
 of unregistered apps require ADB or a restart-and-wait advanced flow.
 Installs made through ADB stay exempt. ParcelHatch runs the install as
 shell UID 2000, the identity ADB installs use, borrowed per-install from
-your Shevery grant.
+your Shevery grant (or Shizuku grant, if Shevery is unavailable).
 
-Stated plainly: Google exempts ADB by name; it does not name Shevery or
+Stated plainly: Google exempts ADB by name; it does not name Shevery, Shizuku, or
 ParcelHatch. This route works because of the shell identity, and a future
 Android or Play services change could classify it differently. No
 guarantee is made or implied.
@@ -29,10 +30,14 @@ guarantee is made or implied.
 ## How it works
 
 1. ParcelHatch pairs with Shevery through its native privilege API — no
-   Compatibility Stubs toggle.
+   Compatibility Stubs toggle. If Shevery is absent, stopped, or has not
+   granted access, it falls back to Shizuku automatically; a granted
+   backend always wins, Shevery wins ties, and you are never asked to
+   choose.
 2. Opening an APK copies it to private cache and shows its label, icon,
    package, version, and size before anything installs.
-3. On your tap, a Shevery UserService (shell UID) streams the APK bytes
+3. On your tap, a UserService under the paired backend (shell UID)
+   streams the APK bytes
    into a `pm install` session: `install-create`, `install-write`,
    `install-commit`. Bytes are streamed, never loaded whole into memory.
 4. Commands run as argument arrays, never shell strings. The install
@@ -43,8 +48,10 @@ guarantee is made or implied.
 
 - Android 12 or newer.
 - [Shevery](https://github.com/HmnDev-Tech/shevery) installed, running,
-  and granting ParcelHatch access. After a reboot, Shevery needs starting
-  again — ParcelHatch says so on its status plate instead of guessing.
+  and granting ParcelHatch access — or
+  [Shizuku](https://shizuku.rikka.app/) doing the same, as the fallback.
+  After a reboot, whichever you use needs starting again — ParcelHatch
+  says so on its status plate instead of guessing.
 
 ## Install
 
@@ -65,13 +72,14 @@ ParcelHatch cannot set or detect it.
 
 ## Status
 
-**0.2.1:** Shevery-native pairing, Files flow with install sheet,
-streamed installs with real progress, plain-English failures with the raw
-`pm` output in Details, in a single dark-gunmetal Depthform design.
+**0.3.0:** Shevery-native pairing with an automatic Shizuku fallback,
+Files flow with install sheet, streamed installs with real progress,
+plain-English failures with the raw `pm` output in Details, honest
+guidance for every backend state (stopped, not granted, too old, neither
+installed), in a single dark-gunmetal Depthform design.
 
-Planned, not yet shipped: a Shizuku fallback backend, split-APK sets,
-deeper pre-install inspection (signer and permission review). Nothing
-listed as planned works today.
+Planned, not yet shipped: split-APK sets, deeper pre-install inspection
+(signer and permission review). Nothing listed as planned works today.
 
 ## Honest ceilings
 
@@ -79,17 +87,18 @@ listed as planned works today.
   changes who installs, not what is allowed.
 - ParcelHatch is not a malware scanner and never calls an APK safe. It
   shows the package identity; judgment stays with you.
-- If Shevery is stopped or its grant is revoked, installs fail honestly
-  with that reason. Nothing retries silently on another route.
+- If the paired backend is stopped or its grant is revoked mid-install,
+  the install fails honestly with that reason. Nothing retries silently
+  on the other backend; retrying is your tap.
 
 ## Building
 
 CI is the build path (`.github/workflows/build.yml`): unit tests
 including a Robolectric startup gate, a DEX register guard, checksum
-verification of the pinned Shevery API artifacts, and a signed release
+verification of the pinned Shevery and Shizuku API artifacts, and a signed release
 APK on version tags. Kotlin + Jetpack Compose, single module,
 minSdk 31, targetSdk 37.
 
 ParcelHatch is MIT-licensed (see `LICENSE`). Shevery-API is also
-MIT-licensed; ParcelHatch states compatibility only and ships no Shevery
-branding or artwork.
+MIT-licensed and Shizuku-API is Apache-2.0; ParcelHatch states
+compatibility only and ships no Shevery or Shizuku branding or artwork.
