@@ -103,10 +103,12 @@ dependencies {
     // Shevery native API, exact-pinned (spec §5.3), primary backend.
     implementation(libs.shevery.api)
     implementation(libs.shevery.provider)
-    // Shizuku legacy API, exact-pinned 13.1.5 (spec §5.4), secondary
-    // fallback. Both checksum-pinned in verification-metadata.xml.
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
+    // Shizuku legacy fallback (spec §5.4): the pinned Shevery artifacts
+    // already bundle the legacy rikka.shizuku client (Shizuku +
+    // ShizukuProvider + aidl/shared), unified with the native state.
+    // Adding dev.rikka.shizuku:13.1.5 alongside duplicates every class
+    // and manifest namespace and fails the build (proven in CI), so the
+    // legacy route uses the bundled, checksum-pinned client.
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

@@ -95,7 +95,8 @@ Planned, not yet shipped: split-APK sets, deeper pre-install inspection
 
 CI is the build path (`.github/workflows/build.yml`): unit tests
 including a Robolectric startup gate, a DEX register guard, checksum
-verification of the pinned Shevery and Shizuku API artifacts, and a signed release
+verification of the pinned Shevery API artifacts (which bundle the
+legacy Shizuku client), and a signed release
 APK on version tags. Kotlin + Jetpack Compose, single module,
 minSdk 31, targetSdk 37.
 

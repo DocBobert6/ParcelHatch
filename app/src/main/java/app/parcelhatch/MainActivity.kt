@@ -139,58 +139,87 @@ class MainActivity : ComponentActivity() {
         false
     }
 
-    /** Probed Shevery state + ready detail (UID/protocol), off main thread. */
-    private fun probeShevery(): Pair<BackendState, String?> {
-        if (!packageInstalled(SHEVERY_PACKAGE)) return BackendState.ABSENT to null
+    /**
+     * Probe both backends through the unified client. The pinned Shevery
+     * artifacts bundle the legacy rikka.shizuku client, and both channels
+     * feed one SheveryPrivilege state: `snapshot.legacy` says whether the
+     * live link arrived natively (.shevery provider) or through the
+     * legacy route (.shizuku provider, delivered by real Shizuku or
+     * incidentally by Shevery Compatibility Stubs — never required,
+     * never suggested). Attributing by pingBinder alone would call a
+     * native Shevery link "Shizuku", so attribution is by channel plus
+     * installed packages.
+     */
+    private fun probeBackends(): BackendProbe {
+        val sheveryInstalled = packageInstalled(SHEVERY_PACKAGE)
+        val shizukuInstalled = packageInstalled(SHIZUKU_PACKAGE)
         return try {
             runCatching { SheveryPrivilege.connectFast(applicationContext) }
             val snapshot = SheveryPrivilege.snapshot()
-            when {
-                !snapshot.isReady() -> BackendState.NOT_RUNNING to null
-                snapshot.protocol in 1 until MIN_PROTOCOL -> BackendState.TOO_OLD to
-                    "Shevery needs updating for native pairing " +
-                    "(protocol ${snapshot.protocol}, need $MIN_PROTOCOL+). " +
-                    "ParcelHatch never asks you to enable Compatibility " +
-                    "Stubs instead."
-                SheveryPrivilege.isGranted() -> BackendState.GRANTED to
-                    "Paired with Shevery. Server UID ${snapshot.uid}, " +
-                    "protocol ${snapshot.protocol}.${snapshot.patch}."
-                else -> BackendState.NOT_GRANTED to null
+            val granted = snapshot.isReady() &&
+                runCatching { SheveryPrivilege.isGranted() }.getOrDefault(false)
+            val shevery = when {
+                snapshot.isReady() && !snapshot.legacy -> when {
+                    snapshot.protocol in 1 until MIN_PROTOCOL -> BackendState.TOO_OLD
+                    granted -> BackendState.GRANTED
+                    else -> BackendState.NOT_GRANTED
+                }
+                sheveryInstalled -> BackendState.NOT_RUNNING
+                else -> BackendState.ABSENT
             }
+            val shizuku = when {
+                snapshot.isReady() && snapshot.legacy -> when {
+                    snapshot.protocol in 1 until MIN_SHIZUKU_VERSION ->
+                        BackendState.TOO_OLD
+                    granted -> BackendState.GRANTED
+                    else -> BackendState.NOT_GRANTED
+                }
+                shizukuInstalled -> BackendState.NOT_RUNNING
+                else -> BackendState.ABSENT
+            }
+            BackendProbe(
+                shevery = shevery,
+                shizuku = shizuku,
+                sheveryDetail = when {
+                    shevery == BackendState.GRANTED ->
+                        "Paired with Shevery. Server UID ${snapshot.uid}, " +
+                            "protocol ${snapshot.protocol}.${snapshot.patch}."
+                    shevery == BackendState.TOO_OLD ->
+                        "Shevery needs updating for native pairing " +
+                            "(protocol ${snapshot.protocol}, need " +
+                            "$MIN_PROTOCOL+). ParcelHatch never asks you " +
+                            "to enable Compatibility Stubs instead."
+                    else -> null
+                },
+                shizukuDetail = if (shizuku == BackendState.GRANTED) {
+                    "Paired with Shizuku. Server UID ${snapshot.uid}."
+                } else {
+                    null
+                },
+            )
         } catch (_: Throwable) {
-            BackendState.ERROR to null
+            BackendProbe(
+                shevery = if (sheveryInstalled) BackendState.ERROR else BackendState.ABSENT,
+                shizuku = if (shizukuInstalled) BackendState.ERROR else BackendState.ABSENT,
+                sheveryDetail = null,
+                shizukuDetail = null,
+            )
         }
     }
 
-    /**
-     * Probed Shizuku state + ready detail. The legacy binder is accepted
-     * from whoever delivers it (real Shizuku, or incidentally Shevery
-     * Compatibility Stubs), but stubs are never required or suggested:
-     * Shevery users are served by the native path.
-     */
-    private fun probeShizuku(): Pair<BackendState, String?> {
-        val installed = packageInstalled(SHIZUKU_PACKAGE)
-        val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-        if (!running) {
-            return (if (installed) BackendState.NOT_RUNNING else BackendState.ABSENT) to null
-        }
-        return try {
-            when {
-                Shizuku.isPreV11() -> BackendState.TOO_OLD to null
-                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED ->
-                    BackendState.GRANTED to
-                        "Paired with Shizuku. Server UID ${Shizuku.getUid()}."
-                else -> BackendState.NOT_GRANTED to null
-            }
-        } catch (_: Throwable) {
-            BackendState.ERROR to null
-        }
-    }
+    private data class BackendProbe(
+        val shevery: BackendState,
+        val shizuku: BackendState,
+        val sheveryDetail: String?,
+        val shizukuDetail: String?,
+    )
 
     private fun refreshStatus() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val (shevery, sheveryDetail) = probeShevery()
-            val (shizuku, shizukuDetail) = probeShizuku()
+            val probe = probeBackends()
+            val (shevery, shizuku) = probe.shevery to probe.shizuku
+            val (sheveryDetail, shizukuDetail) =
+                probe.sheveryDetail to probe.shizukuDetail
             val next = BackendSelection.select(shevery, shizuku)
             val detail = when (next.status) {
                 BackendStatus.READY_SHEVERY -> sheveryDetail
@@ -688,5 +717,6 @@ class MainActivity : ComponentActivity() {
         const val BIND_TIMEOUT_MS = 30_000L
         const val FREE_SPACE_MARGIN = 64L * 1024 * 1024
         const val MIN_PROTOCOL = 10
+        const val MIN_SHIZUKU_VERSION = 11
     }
 }
