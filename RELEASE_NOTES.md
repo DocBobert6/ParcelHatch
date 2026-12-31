@@ -1,17 +1,9 @@
-## New features
-
-- Files flow: tap an APK in Files, choose ParcelHatch, and install from
-  the install sheet — label, icon, package, version, and size shown
-  before you tap Install, with Open app on the success receipt.
-- Hatch Steel design in real light and dark, with a status lamp, parcel
-  card, and progress that fills with real streamed bytes.
-- New adaptive icon that fits every launcher mask shape, with a
-  monochrome layer for themed icons.
-
 ## Improvements
 
-- Plain-English failure messages keep the raw `pm` output one tap away
-  in Details.
+- Dark gunmetal Depthform refinement: brushed gunmetal ground, raised
+  parcel card with beveled edges and a recessed icon medallion, inset
+  steel status plate with a bezel lamp, stamped status tag, and an
+  Install lever with real depth. One theme, same flow.
 
 ## Bug fixes
 

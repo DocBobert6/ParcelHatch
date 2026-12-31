@@ -65,9 +65,9 @@ ParcelHatch cannot set or detect it.
 
 ## Status
 
-**0.2.0 (Gate 1):** Shevery-native pairing, Files flow with install sheet,
+**0.2.1:** Shevery-native pairing, Files flow with install sheet,
 streamed installs with real progress, plain-English failures with the raw
-`pm` output in Details.
+`pm` output in Details, in a single dark-gunmetal Depthform design.
 
 Planned, not yet shipped: a Shizuku fallback backend, split-APK sets,
 deeper pre-install inspection (signer and permission review). Nothing

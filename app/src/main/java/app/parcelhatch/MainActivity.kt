@@ -21,8 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
@@ -454,14 +452,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ParcelHatchApp() {
-        val dark = isSystemInDarkTheme()
-        val palette = if (dark) HatchDark else HatchLight
+        // One theme only (Robert, 2026-12-30): dark gunmetal Depthform.
+        val palette = HatchGunmetal
         val view = LocalView.current
         SideEffect {
             val window = (view.context as ComponentActivity).window
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !dark
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
         }
         val picker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
@@ -472,11 +470,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(enabled = sheetOpen) { closeSheet() }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(palette.background),
-        ) {
+        GunmetalGround(palette) {
             Box(
                 Modifier
                     .fillMaxSize()

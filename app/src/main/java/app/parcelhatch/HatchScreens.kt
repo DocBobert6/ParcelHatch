@@ -48,7 +48,8 @@ fun HomeScreen(
         Text(
             "ParcelHatch",
             color = palette.ink,
-            fontSize = 32.sp,
+            fontSize = 36.sp,
+            letterSpacing = (-0.5).sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
@@ -76,7 +77,7 @@ fun HomeScreen(
             onClick = onChooseApk,
         )
         HatchButton(palette, "Refresh status", primary = false, onClick = onRefresh)
-        HatchPlate(palette, Modifier.fillMaxWidth()) {
+        HatchSteelPlate(palette, Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     "Make ParcelHatch the default",
@@ -126,7 +127,8 @@ fun SheetScreen(
             Text(
                 "Install parcel",
                 color = palette.ink,
-                fontSize = 26.sp,
+                fontSize = 29.sp,
+                letterSpacing = (-0.4).sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -139,7 +141,7 @@ fun SheetScreen(
             SheetPhase.READING -> HatchPlate(palette, Modifier.fillMaxWidth()) {
                 Text(
                     "Reading package…",
-                    color = palette.ink,
+                    color = palette.cardInk,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -147,11 +149,11 @@ fun SheetScreen(
             SheetPhase.INVALID -> HatchPlate(palette, Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("⚠", color = palette.warning, fontSize = 18.sp)
+                        Text("⚠", color = palette.warningOnCard, fontSize = 18.sp)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "This file isn't a readable APK",
-                            color = palette.ink,
+                            color = palette.cardInk,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -164,7 +166,7 @@ fun SheetScreen(
                             "The file could not be read as an Android package. " +
                                 "Nothing was installed."
                         },
-                        color = palette.muted,
+                        color = palette.cardMuted,
                         fontSize = 15.sp,
                         lineHeight = 21.sp,
                     )
@@ -196,7 +198,7 @@ fun SheetScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         failureText,
-                        color = palette.failure,
+                        color = palette.failureOnCard,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 22.sp,
@@ -243,17 +245,44 @@ private fun ParcelCard(palette: HatchPalette, candidate: CandidateInfo) {
     HatchPlate(palette, Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Raised icon medallion.
+                // Recessed icon medallion: inset well, inner seam, the
+                // icon seated in it rather than pasted on the card.
                 Box(
                     Modifier
-                        .size(72.dp)
-                        .shadow(3.dp, RoundedCornerShape(18.dp), clip = false)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(palette.raised)
-                        .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(19.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color(0xFFDDE2E9),
+                                    androidx.compose.ui.graphics.Color(0xFFF2F4F7),
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color(0xFFB9C1CD),
+                                    androidx.compose.ui.graphics.Color.White,
+                                )
+                            ),
+                            RoundedCornerShape(19.dp),
+                        )
                         .semantics { contentDescription = "${candidate.label} icon" },
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Inner seam ring.
+                    Box(
+                        Modifier
+                            .size(66.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .border(
+                                1.dp,
+                                androidx.compose.ui.graphics.Color(0xFFC9D0DA),
+                                RoundedCornerShape(15.dp),
+                            )
+                    )
                     val icon = candidate.icon
                     if (icon != null) {
                         Image(
@@ -262,26 +291,26 @@ private fun ParcelCard(palette: HatchPalette, candidate: CandidateInfo) {
                             modifier = Modifier.size(56.dp),
                         )
                     } else {
-                        Text("APK", color = palette.accentText, fontWeight = FontWeight.Bold)
+                        Text("APK", color = palette.accentOnCard, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         candidate.label,
-                        color = palette.ink,
+                        color = palette.cardInk,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         lineHeight = 25.sp,
                     )
                     Text(
                         candidate.packageName,
-                        color = palette.muted,
+                        color = palette.cardMuted,
                         fontSize = 13.sp,
                     )
                     Text(
                         "Version ${candidate.versionName} · ${formatBytes(candidate.sizeBytes)}",
-                        color = palette.muted,
+                        color = palette.cardMuted,
                         fontSize = 14.sp,
                     )
                 }
@@ -294,10 +323,10 @@ private fun ParcelCard(palette: HatchPalette, candidate: CandidateInfo) {
                     palette,
                     InstalledComparison.stampText(candidate.installedStatus),
                     when (candidate.installedStatus) {
-                        InstalledStatus.UPDATE -> palette.accentText
-                        InstalledStatus.SAME_VERSION -> palette.muted
-                        InstalledStatus.OLDER_THAN_INSTALLED -> palette.warning
-                        InstalledStatus.UNKNOWN -> palette.muted
+                        InstalledStatus.UPDATE -> palette.accentOnCard
+                        InstalledStatus.SAME_VERSION -> palette.cardMuted
+                        InstalledStatus.OLDER_THAN_INSTALLED -> palette.warningOnCard
+                        InstalledStatus.UNKNOWN -> palette.cardMuted
                     },
                 )
                 Text(
@@ -310,18 +339,11 @@ private fun ParcelCard(palette: HatchPalette, candidate: CandidateInfo) {
                             "Older than installed ${candidate.installedVersionName ?: ""}"
                         InstalledStatus.UNKNOWN -> "Installed status unknown"
                     },
-                    color = palette.muted,
+                    color = palette.cardMuted,
                     fontSize = 14.sp,
                 )
             }
-            DetailsDisclosure(
-                palette,
-                "Package details",
-                "File: ${candidate.fileName}\n" +
-                    "Package: ${candidate.packageName}\n" +
-                    "Version: ${candidate.versionName} (${candidate.versionCode})\n" +
-                    "Size: ${candidate.sizeBytes} bytes",
-            )
+            PackageDetails(palette, candidate)
         }
     }
 }
@@ -332,7 +354,7 @@ private fun DetailsDisclosure(palette: HatchPalette, title: String, body: String
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             if (expanded) "$title ▾" else "$title ▸",
-            color = palette.accentText,
+            color = palette.accentOnCard,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
@@ -344,10 +366,52 @@ private fun DetailsDisclosure(palette: HatchPalette, title: String, body: String
             SelectionContainer {
                 Text(
                     body,
-                    color = palette.muted,
+                    color = palette.cardMuted,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                 )
+            }
+        }
+    }
+}
+
+/** Package details as proper rows with separators (0.2.1 refinement). */
+@Composable
+private fun PackageDetails(palette: HatchPalette, candidate: CandidateInfo) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Text(
+            if (expanded) "Package details ▾" else "Package details ▸",
+            color = palette.accentOnCard,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable { expanded = !expanded }
+                .padding(vertical = 6.dp)
+                .semantics {
+                    contentDescription =
+                        "Package details, tap to ${if (expanded) "hide" else "show"}"
+                },
+        )
+        if (expanded) {
+            val rows = listOf(
+                "File" to candidate.fileName,
+                "Package" to candidate.packageName,
+                "Version" to "${candidate.versionName} (${candidate.versionCode})",
+                "Size" to "${formatBytes(candidate.sizeBytes)} · ${candidate.sizeBytes} bytes",
+            )
+            rows.forEachIndexed { index, (label, value) ->
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Color(0xFFE1E6ED)
+                            )
+                    )
+                }
+                DetailRow(palette, label, value)
             }
         }
     }
